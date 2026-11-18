@@ -670,9 +670,27 @@
       .filter(function(d){ return ['ny','afventer','kladde','afsendt'].indexOf(d.status) > -1; });
   }
 
+  // Et bundle er én pakke (forsendelse.pakke_med, bestemt af dig 18. november):
+  // de andre varer i pakken, som {l, d}.
+  function fsPakken(l){
+    var ids = (l && l.forsendelse && l.forsendelse.pakke_med) || [];
+    var ud = [];
+    Object.keys(rows).forEach(function(k){
+      annoncer(rows[k]).forEach(function(x){
+        if(x.id !== l.id && ids.indexOf(x.id) > -1) ud.push({ l: x, d: rows[k] });
+      });
+    });
+    return ud;
+  }
+  function fsPakkeTekst(l){
+    var p = fsPakken(l);
+    return p.length ? 'Samme pakke: ' + p.map(function(x){ return x.d.title || x.l.title || 'en vare'; }).join(', ') + '.' : '';
+  }
+
   // Det, der venter paa dig, samlet og sorteret. Tegner intet.
   function samlOpgaver(alle){
     var kort = [];
+    var pakkerSet = {};
     alle.forEach(function(d){
       var sendt = sendtTil(d), ned = d.taget_ned || {};
       var solgtL = annoncer(d).filter(function(x){ return x.status === 'solgt'; })[0];
@@ -690,6 +708,10 @@
         // Forsendelsen (Vinteds mails, listings.forsendelse): mærkatet skal
         // laves, eller pakken skal afsted inden fristen.
         var fs = solgtL.platform === 'vinted' && solgtL.forsendelse;
+        // Bundlet: én opgave for hele pakken.
+        var pnoegle = fs && fs.pakke_med && fs.pakke_med.length > 1 ? fs.pakke_med.slice().sort().join(',') : '';
+        if(pnoegle && pakkerSet[pnoegle]) fs = null;
+        else if(pnoegle) pakkerSet[pnoegle] = true;
         if(fs && (fs.status === 'mangler' || fs.status === 'klar')){
           var rod = fs.frist && new Date(fs.frist).getTime() - Date.now() < 86400000;
           var lid = ' data-l="' + esc(solgtL.id) + '"';
@@ -701,8 +723,9 @@
           kort.push(opgaveKort(fs.status === 'mangler'
               ? 'Lav fragtmærkatet' : 'Send pakken' + (fs.frist ? ' inden ' + esc(fristTekst(fs.frist)) : ''),
             fs.status === 'mangler'
-              ? 'Solgt' + (fs.frist ? ' — send inden ca. ' + esc(fristTekst(fs.frist)) : '') + '. Mærkatet laves i samtalen på Vinted.'
-              : esc(fsHvordan(fs)),
+              ? 'Solgt' + (fs.frist ? ' — send inden ca. ' + esc(fristTekst(fs.frist)) : '') + '. Mærkatet laves i samtalen på Vinted.' +
+                (pnoegle ? ' ' + esc(fsPakkeTekst(solgtL)) : '')
+              : esc(fsHvordan(fs)) + (pnoegle ? ' ' + esc(fsPakkeTekst(solgtL)) : ''),
             knap || '<button type="button" class="btn btn-secondary" data-op="vis" data-id="' + esc(d.id) + '">Se</button>',
             rod ? 'pakkerod' : 'pakke', d));
         }
@@ -1488,6 +1511,8 @@
       h += '<div class="fs-frist' + (rod ? ' rod' : '') + '">' + (over ? 'Fristen var ' : 'Send inden ') +
         (fs.status === 'mangler' ? 'ca. ' : '') + esc(fristTekst(fs.frist)) + '</div>';
     }
+    var pt = fsPakkeTekst(l);
+    if(pt) h += '<div class="fs-linje">' + esc((fs.bundle && fs.bundle.beloeb ? 'Bundle, ' + fs.bundle.antal + ' varer for ' + kr(fs.bundle.beloeb) + '. ' : '') + pt) + '</div>';
     if(fs.status === 'mangler') h += '<div class="fs-linje">Mærkatet laves i samtalen med køberen på Vinted.</div>';
     else if(fs.status === 'klar') h += '<div class="fs-linje">' + esc(fsHvordan(fs)) + '</div>';
     else if(fs.transportoer || fs.pakke) h += '<div class="fs-linje">' + esc([fs.transportoer, fs.pakke].filter(Boolean).join(' · ')) + '</div>';
@@ -1779,6 +1804,11 @@
   function fsAfleveret(l){
     var fs = Object.assign({}, l.forsendelse || {});
     fs.status = 'paa_vej';
+    // Bundlet: hele pakken er afleveret.
+    fsPakken(l).forEach(function(x){
+      var f2 = Object.assign({}, x.l.forsendelse || {});
+      if(f2.status === 'mangler' || f2.status === 'klar'){ f2.status = 'paa_vej'; gemForsendelse(x.l, f2, 'Afleveret i pakkeshoppen (markeret af dig)', 'Noteret: pakken er afleveret'); }
+    });
     gemForsendelse(l, fs, 'Afleveret i pakkeshoppen (markeret af dig)', 'Noteret: pakken er afleveret');
   }
   function gemForsendelse(l, fs, haendelse, besked){

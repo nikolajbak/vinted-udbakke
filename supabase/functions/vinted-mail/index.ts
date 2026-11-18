@@ -25,7 +25,10 @@ import { modelKald } from "../_shared/model.ts";
 import { noterForbrug } from "../_shared/forbrug.ts";
 import { laesFaktura } from "../_shared/annoncering.ts";
 import { bedsteTitel, emneTitel } from "../_shared/titellighed.ts";
-import { erForsendelse, fletForsendelse, laesForsendelse, vaelgMaerkat, type Fil, type Forsendelse } from "../_shared/forsendelse.ts";
+import {
+  bundleAntal, delBundle, erForsendelse, fletForsendelse, laesForsendelse, pakkensArtikler, vaelgMaerkat,
+  type Fil, type Forsendelse,
+} from "../_shared/forsendelse.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -311,8 +314,10 @@ type Raekke = {
   id: string; external_id: string; title: string | null; status: string;
   price: number; draft_id: string | null; published: Record<string, unknown> | null;
   pending: Record<string, unknown> | null; favourites: number | null;
-  forsendelse: Forsendelse | null;
+  forsendelse: Forsendelse | null; sold_price: number | null;
 };
+
+type Bundle = NonNullable<Forsendelse["bundle"]>;
 
 // Slags, der kun gaelder en annonce, vi selv har til salg.
 const KOEBERS = new Set(["besked", "bud"]);
@@ -435,7 +440,7 @@ Deno.serve(async (req: Request) => {
   const maalt = fraVinted ? slags(m.emne, tekst) : "andet";
   const numre = annonceNumre(links, m.html, m.tekst);
   const { data: raekker } = await supabase.from("listings")
-    .select("id, external_id, title, status, price, draft_id, published, pending, favourites, forsendelse")
+    .select("id, external_id, title, status, price, sold_price, draft_id, published, pending, favourites, forsendelse")
     .eq("platform", "vinted").not("external_id", "is", null);
   const find = (titel?: string) => fraVinted
     ? findAnnonce((raekker ?? []) as Raekke[], numre, m.emne + "\n" + tekst + (titel ? "\n" + titel : ""),
@@ -461,9 +466,19 @@ Deno.serve(async (req: Request) => {
   const kind = !fraVinted ? "andet" : maalt !== "andet" ? maalt : (laest?.slags ?? "andet");
   l = l ?? find(laest?.titel);
   if (!l && KOEBERS.has(kind)) return await ikkeVores();
+  // Et bundle (»Saml 2 artikler i et bundle«) naevner ingen titler. Varerne
+  // findes paa samtalen med koeberen: den samme, som et bud eller en tidligere
+  // mail om en af varerne kom fra (vinted_mails 165 og 166, 17. november).
+  // Titlerne i mailen maa ikke pege paa en vare her.
+  const iBundle = kind === "solgt" && fraVinted ? bundleAntal(tekst) : 0;
+  let bundleVarer: Raekke[] = [];
+  if (iBundle) {
+    bundleVarer = await paaSamtalen((raekker ?? []) as Raekke[], samtaleUrl(links), gemtId);
+    l = bundleVarer[0] ?? null;
+  }
   // Fundet paa ordene: mailens titel er annoncens, som den staar paa Vinted
   // nu. Den skrives i `published`, saa de naeste mails om varen passer direkte.
-  const nyTitel = l?.ord ? String(laest?.titel ?? "").trim() : "";
+  const nyTitel = l?.ord && !iBundle ? String(laest?.titel ?? "").trim() : "";
   if (l && nyTitel && nyTitel !== l.published?.title) {
     l.published = { ...(l.published ?? {}), title: nyTitel };
     await supabase.from("listings").update({ published: l.published }).eq("id", l.id);
@@ -504,6 +519,29 @@ Deno.serve(async (req: Request) => {
   let handling = "gemt";
   if (!fraVinted) {
     handling = "ikke fra Vinted — intet gjort";
+  } else if (iBundle) {
+    // Bundlet (bestemt af dig 18. november): hver vare meldes solgt, og
+    // beloebet deles, naar alle er fundet. Mangler nogen, finder fragtmailen
+    // dem (den naevner alle titlerne).
+    const dage = Number(tekst.match(/inden for (\d+) dage/i)?.[1]) || 5;
+    const b: Bundle = { antal: iBundle, beloeb: bud, mail: gemtId, at: mailTid };
+    const ids = bundleVarer.map((r) => r.id);
+    for (const r of bundleVarer) {
+      r.forsendelse = fletForsendelse(r.forsendelse, {
+        status: "mangler", tekst: "Solgt i et bundle med " + iBundle + " varer — lav fragtmærkatet i samtalen",
+        samtale: samtaleUrl(links) ?? undefined, bundle: b, pakke_med: ids,
+        frist: r.forsendelse?.frist ? undefined : new Date(new Date(mailTid).getTime() + dage * 86400000).toISOString(),
+      }, mailTid, gemtId);
+      await supabase.from("listings").update({ forsendelse: r.forsendelse }).eq("id", r.id);
+    }
+    const solgte = await saelgBundle(bundleVarer, b, "mail fra Vinted: " + m.emne.slice(0, 100));
+    if (solgte) laerIBaggrunden();
+    const navne = bundleVarer.map((r) => String(r.published?.title || r.title || "").trim()).filter(Boolean);
+    await push("Bundle solgt!", iBundle + " varer" + (bud ? " for " + kr(bud) : "") + "." +
+      (navne.length ? " " + navne.join(" + ") + "." : "") +
+      (bundleVarer.length < iBundle ? " Resten findes, når fragtmailen kommer." : ""), appUrl);
+    handling = "bundle med " + iBundle + " varer; " + bundleVarer.length + " fundet på samtalen" +
+      (solgte ? ", " + solgte + " meldt solgt" : "");
   } else if (kind === "solgt") {
     // Forsendelsen begynder: maerkatet laves i samtalen, og Vinted giver
     // 5 dage (»Send denne ordre inden for 5 dage«). Maerkat-mailens frist
@@ -607,9 +645,29 @@ Deno.serve(async (req: Request) => {
             m.filer.map((x) => x.type || x.navn).join(", ").slice(0, 120) + ")";
         }
       }
-      await supabase.from("listings").update({ forsendelse: fletForsendelse(l.forsendelse, ny, mailTid, gemtId) })
-        .eq("id", l.id);
-      handling = "forsendelse: " + f.tekst + filNote;
+      // Et bundle er én pakke: fragtmailen naevner alle titlerne, og de
+      // senere mails naevner kun én - saa gaar de til hele pakken.
+      const alle = (raekker ?? []) as Raekke[];
+      const med = new Map<string, Raekke>([[l.id, l]]);
+      for (const t of pakkensArtikler(tekst)) {
+        const r = findAnnonce(alle, [], t, [t]);
+        if (r) med.set(r.id, alle.find((x) => x.id === r.id)!);
+      }
+      for (const id of l.forsendelse?.pakke_med ?? []) {
+        const r = alle.find((x) => x.id === id);
+        if (r) med.set(id, r);
+      }
+      const varer = [...med.values()];
+      const b = varer.map((r) => r.forsendelse?.bundle).find(Boolean);
+      if (varer.length > 1) ny.pakke_med = varer.map((r) => r.id);
+      if (b) ny.bundle = b;
+      for (const r of varer) {
+        r.forsendelse = fletForsendelse(r.forsendelse, ny, mailTid, gemtId);
+        await supabase.from("listings").update({ forsendelse: r.forsendelse }).eq("id", r.id);
+      }
+      const solgte = b ? await saelgBundle(varer, b, "bundlet, set i fragtmailen") : 0;
+      handling = "forsendelse: " + f.tekst + filNote +
+        (varer.length > 1 ? "; " + varer.length + " varer i pakken" : "") + (solgte ? ", " + solgte + " meldt solgt" : "");
     }
   } else if (kind === "boost") {
     // Betalt annoncering (bestemt af dig 19. oktober): fakturaen bliver en
@@ -695,6 +753,47 @@ Deno.serve(async (req: Request) => {
 });
 
 // Samme bud set fra indbakken: samme annonce og beloeb inden for et doegn.
+// Varerne paa en koebersamtale: annoncer, hvis forsendelse har samtalen, og
+// annoncer, som en tidligere mail med samme samtale-link pegede paa.
+async function paaSamtalen(raekker: Raekke[], samtale: string | null, udenMail: number): Promise<Raekke[]> {
+  if (!samtale) return [];
+  const ids = new Set(raekker.filter((r) => r.forsendelse?.samtale === samtale).map((r) => r.id));
+  const id = samtale.split("/").pop()!;
+  const { data } = await supabase.from("vinted_mails").select("listing_id, laesning")
+    .not("listing_id", "is", null).neq("id", udenMail)
+    .gte("at", new Date(Date.now() - 60 * 86400000).toISOString())
+    .filter("laesning->>links", "like", "%" + id + "%");
+  for (const r of data ?? []) {
+    if (samtaleUrl(((r.laesning as Laesning | null)?.links ?? []) as string[]) === samtale) ids.add(r.listing_id);
+  }
+  return raekker.filter((r) => ids.has(r.id));
+}
+
+// Bundlet solgt: naar alle varerne er fundet, deles beloebet efter deres
+// pris, og hver vare faar sin del som salgspris og salgsmailens tid. En vare,
+// garderobe-synken allerede har meldt solgt (uden pris), faar ogsaa sin del.
+// Svarer med antallet, der blev rettet.
+async function saelgBundle(varer: Raekke[], b: Bundle, note: string): Promise<number> {
+  if (!b.beloeb || varer.length !== b.antal) return 0;
+  const priser = delBundle(b.beloeb, varer.map((r) => Number(r.price)));
+  let n = 0;
+  for (const [i, r] of varer.entries()) {
+    const aktiv = r.status === "aktiv";
+    if (!aktiv && (r.status !== "solgt" || r.sold_price != null)) continue;
+    await supabase.from("listings").update({
+      status: "solgt", sold_at: b.at, sold_price: priser[i],
+      ...(aktiv ? { pending: null, pending_note: null, pending_since: null } : {}),
+    }).eq("id", r.id);
+    await supabase.from("price_events").insert({
+      listing_id: r.id, kind: aktiv ? "solgt" : "rettet", price: priser[i],
+      note: (aktiv ? "" : "salgsprisen: ") + "bundle med " + b.antal + " varer for " + b.beloeb + " kr (" + note + ")",
+    });
+    r.status = "solgt"; r.sold_price = priser[i];
+    n++;
+  }
+  return n;
+}
+
 async function budTvilling(listingId: string, beloeb: number, tid: string):
   Promise<{ id: number; vinted_mail_id: number | null } | null> {
   const t = Date.parse(tid) || Date.now();

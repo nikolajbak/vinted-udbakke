@@ -104,3 +104,37 @@ test("maerkatet blandt filerne", () => {
   assert.equal(vaelgMaerkat([logo, qr]), qr);
   assert.equal(vaelgMaerkat([logo]), null);
 });
+
+// Bundle: vinted_mails 166 (salget) og 170 (fragtkoden), 17.-18. november.
+import { bundleAntal, pakkensArtikler, delBundle } from "../supabase/functions/_shared/forsendelse.ts";
+const BUNDLE_SALG = "E-mails fra Vinted\r\n Hej nikolajnbak, \n lisaskovgaard har købt\n 2\n Saml 2 artikler i et bundle\n 50.00 kr.\n" +
+  " Vi overfører køberens betaling til din Vinted-saldo, når ordren er gennemført.\n Send denne ordre inden for 5 dage.";
+const BUNDLE_FRAGT = "E-mails fra Vinted\r\n Hej nikolajnbak\n Din fragtkode er angivet i denne besked. \n Fragtoplysninger \n" +
+  " Artikel: \r\n Pokémon hættetrøje str. 110 med Pikachu\nPokémon sweatshirt str. 110\n Pakkens størrelse: \r\n Under 500.0 g \r\n" +
+  " Sporingskode: \n 00057151273886116319 \r\n Frist for afsendelse:\n d. 24.11.2026 kl. 19.56 \r\n Transaktions-id: \r\n 24364847796 \r\n" +
+  " Din fragtkode er 149844003 \n Tjek åbningstiderne på det nærmeste dao afleveringssted .";
+
+test("bundle: antallet af varer i salgsmailen", () => {
+  assert.equal(bundleAntal(BUNDLE_SALG), 2);
+  assert.equal(bundleAntal("albertefaghtmann har købt\n Stort tørklæde\n 150.00 kr."), 0);
+  assert.equal(bundleAntal("Saml 3 artikler i et bundle"), 3);
+});
+
+test("bundle: pakkens artikler i fragtmailen", () => {
+  assert.deepEqual(pakkensArtikler(BUNDLE_FRAGT), ["Pokémon hættetrøje str. 110 med Pikachu", "Pokémon sweatshirt str. 110"]);
+  assert.deepEqual(pakkensArtikler(DAO), ["Sofie Schnoor strik"]);
+  assert.deepEqual(pakkensArtikler(GLS), ["Jack & Jones Chris jeans str. 164 (14 år) sort"]);
+  assert.deepEqual(pakkensArtikler("Ordreopdatering"), []);
+  // Fragtmailen læses stadig som før.
+  const f = laesForsendelse("Pokémon hættetrøje str. 110 med Pikachu Fragtkode: BRUGES INDEN D. d. 24.11.2026 kl. 19.56", BUNDLE_FRAGT);
+  assert.equal(f.fragtkode, "149844003");
+  assert.equal(f.pakke, "Under 500 g");
+});
+
+test("bundle: beløbet delt efter prisen, i hele kroner", () => {
+  assert.deepEqual(delBundle(50, [30, 30]), [25, 25]);
+  assert.deepEqual(delBundle(100, [100, 50]), [67, 33]);
+  assert.deepEqual(delBundle(51, [30, 30]), [26, 25]);
+  assert.deepEqual(delBundle(50, [0, 0]), [25, 25]);
+  assert.equal(delBundle(99, [10, 20, 30]).reduce((a, b) => a + b, 0), 99);
+});

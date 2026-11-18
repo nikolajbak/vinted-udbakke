@@ -40,7 +40,7 @@ Nye ændringer får næste nummer i `sql/` og en linje her.
 | Runnerens uploads gemt før Gem: `listings.fotos_op` (`[{rod, id}]`); `replace_draft_photo` (beskæringen); låsen i `set_draft_photo_paa_sti`; Fortryd ikke i en solgt vare | `sql/021-billeder-lagt-op.sql` |
 | Hvilken model hvert trin bruger: `modelvalg` (`claude`/`skygge`/`gemini`, opslag trin → delen før kolon → `*`); hvert Gemini-forsøg og skyggens to svar: `modelkald` (30 dage) | `sql/022-gemini.sql` |
 | Betalt annoncering: `annoncering_ordrer` (én faktura, `vinted_mail_id` unik), `annoncering` (én vares del; `kilde` `mail`/`dig`, `tal` og `dom` fra Vinted, unik på ordre+annonce), `annoncering_maal` (Vinteds tal, én pr. dag) | `sql/023-annoncering.sql` |
-| Forsendelsen af en solgt vare: `listings.forsendelse` (status, transportør, sporingskode, fragtkode, frist, pakke, transaktion, samtale, levering, `maerkat`, hændelser); den private Storage-mappe `maerkater` (kun logget ind læser, kun service-nøglen skriver) | `sql/024-forsendelse.sql` |
+| Forsendelsen af en solgt vare: `listings.forsendelse` (status, transportør, sporingskode, fragtkode, frist, pakke, transaktion, samtale, levering, `maerkat`, hændelser; et bundle: `pakke_med`, `bundle` — jsonb, ingen migrering); den private Storage-mappe `maerkater` (kun logget ind læser, kun service-nøglen skriver) | `sql/024-forsendelse.sql` |
 | Mærkatet lagt ind fra appen: logget ind må lægge filer i `maerkater` | `sql/025-maerkat-fra-appen.sql` |
 | Bud fra Vinteds indbakke: `koeber_beskeder.vinted_bud` (Vinteds `offer_request_id`, unik) og `bud_udbudt`; `kilde = 'vinted'` | `sql/026-bud-fra-indbakken.sql` |
 | Modbud fra appen, sat af runneren: `koeber_beskeder.modbud` (hele kroner) og `modbud_at` | `sql/027-modbud.sql` |

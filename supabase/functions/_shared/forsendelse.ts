@@ -26,6 +26,9 @@ export type Forsendelse = {
   maerkat_type?: string;
   opdateret?: string;
   haendelser?: { at: string; tekst: string; mail?: number }[];
+  // Et bundle: alle varerne i pakken (listings.id, ogsaa denne), og salget.
+  pakke_med?: string[];
+  bundle?: { antal: number; beloeb: number | null; mail: number; at: string };
 };
 
 export type Laest = Partial<Forsendelse> & { tekst: string };
@@ -145,4 +148,40 @@ export function vaelgMaerkat(filer: Fil[]): Fil | null {
   const bil = filer.filter((f) => /^image\/(png|jpe?g|gif)/i.test(f.type) && f.data.length > 10000)
     .sort((a, b) => b.data.length - a.data.length);
   return bil[0] ?? null;
+}
+
+// Et bundle (bestemt af dig 18. november): flere varer solgt til én koeber
+// for ét beloeb, sendt i én pakke. Salgsmailen naevner ingen titler, kun
+// »Saml 2 artikler i et bundle« (vinted_mails 166); fragtmailen naevner dem
+// alle under »Artikel:«, én pr. linje (vinted_mails 170).
+
+// Antallet af varer i et bundle; 0, hvis salget er én vare.
+export function bundleAntal(tekst: string): number {
+  const m = tekst.match(/saml\s+(\d+)\s+artikler\s+i\s+et\s+bundle/i)
+    ?? tekst.match(/(\d+)\s+(?:artikler|varer|items)\s+i\s+(?:et|ét)\s+bundle/i);
+  const n = m ? Number(m[1]) : (/\bbundle\b/i.test(tekst) ? 2 : 0);
+  return n >= 2 ? n : 0;
+}
+
+// Titlerne i pakken, som fragtmailen skriver dem (én eller flere).
+export function pakkensArtikler(raa: string): string[] {
+  const tekst = raa.replace(/\r/g, "").replace(/^[ \t]*(?:>[ \t]?)+/gm, "");
+  const m = tekst.match(/artikel(?:navn)?\s*:\s*\n([\s\S]*?)\n\s*(?:pakkens størrelse|pakkestørrelse|sporingskode)\s*:/i);
+  if (!m) return [];
+  return m[1].split("\n").map((s) => s.trim()).filter((s) => s.length >= 3);
+}
+
+// Bundlets beloeb delt paa varerne efter deres udbudte pris, i hele kroner,
+// saa summen passer praecis (resten til den dyreste). Uden priser: ligeligt.
+export function delBundle(beloeb: number, priser: number[]): number[] {
+  const n = priser.length;
+  if (!n) return [];
+  const p = priser.map((x) => (Number(x) > 0 ? Number(x) : 0));
+  const sum = p.reduce((a, b) => a + b, 0);
+  const vaegt = sum > 0 ? p.map((x) => x / sum) : p.map(() => 1 / n);
+  const ud = vaegt.map((v) => Math.floor(beloeb * v));
+  let rest = Math.round(beloeb) - ud.reduce((a, b) => a + b, 0);
+  const orden = p.map((x, i) => i).sort((a, b) => p[b] - p[a] || a - b);
+  for (let i = 0; rest > 0; i = (i + 1) % n, rest--) ud[orden[i]]++;
+  return ud;
 }

@@ -99,6 +99,25 @@ sender ingen mails.
     svarer 200; DAO's `?stregkode=` sender selv videre til `#q=`). Andre
     transportører: kun i samtalen.
 
+## Bundle — flere varer i én pakke
+
+Bestemt af dig 18. november: **et bundle håndteres som flere salg i én pakke.**
+Målt på vinted_mails 165, 166 og 170 (17.-18. november, to Pokémon-trøjer for 50 kr).
+
+- **Salgsmailen nævner ingen titler**, kun »Saml 2 artikler i et bundle« og beløbet (`bundleAntal`). Titlen må ikke
+  pege på en vare (heller ikke rette `published.title`). Varerne findes på **samtalen**: annoncer, hvis
+  `forsendelse.samtale` er den samme, eller som en tidligere mail med samme `inbox/<id>` pegede på (`paaSamtalen`) —
+  her et bud på den ene af varerne. Det er sjældent alle.
+- **Fragtmailen nævner alle titlerne** under »Artikel:«, én pr. linje (`pakkensArtikler`). Hver titel findes for sig
+  med `findAnnonce`, og fragtkoden, fristen osv. lægges på dem alle.
+- `forsendelse.pakke_med` (alle varernes `listings.id`) og `forsendelse.bundle` (`antal`, `beloeb`, `mail`, `at`)
+  binder dem sammen. En senere mail, der kun nævner én vare (»Ordreopdatering til …«), går til hele pakken.
+- **Beløbet deles, først når alle varerne er fundet** (`saelgBundle`): efter deres udbudte pris, i hele kroner, så
+  summen passer (`delBundle`). Salgstiden er salgsmailens. En vare, garderobe-synken allerede har meldt solgt uden
+  pris, får også sin del (price_event `rettet`).
+- I appen er pakken **én opgave** (»Samme pakke: …«), og »Afleveret« gælder hele pakken (`fsPakken`).
+- Testet med `node --test tools/test-forsendelse.mjs`.
+
 ## Synkronisering af annoncerne
 
 Bestemt af dig 1. oktober: annoncerne synkroniseres automatisk begge veje,
