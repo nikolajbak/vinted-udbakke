@@ -14,6 +14,22 @@ udgivelser med samme fingeraftryk indeholder det samme.
 
 Filen skrives af `tools/udgiv.sh`. Ret den ikke i haanden.
 
+## udgivelse-0170 — 2026-11-18 21:08
+
+Commit `e6f16d5` — Bundle: flere varer solgt i én pakke  
+App: `app.js?v=1372b941` · `style.css?v=57092ac2`  
+Udrullet: analyze-draft, dba-fill-script, push-subscribe, reshopper-draft, vinted-fill-script, vinted-mail
+
+| funktion | live | indhold |
+|---|---|---|
+| analyze-draft ← | v110 | `997abfe2` |
+| dba-fill-script ← | v57 | `48788f46` |
+| push-send | v10 | `cce82c40` |
+| push-subscribe ← | v14 | `d858f120` |
+| reshopper-draft ← | v48 | `2087d804` |
+| vinted-fill-script ← | v154 | `a9808afd` |
+| vinted-mail ← | v42 | `f921f2c6` |
+
 ## udgivelse-0169 — 2026-11-07 11:48
 
 Commit `f29bbdc` — Prompt-cache på de fem trin med gentagne systemprompter  
