@@ -51,6 +51,22 @@ varer i »køen«, selv om de lå ude på Vinted, og to af dem var solgt.
   uden en knap at trykke på). En sendt plads uden `listings`-række har
   **Solgt eller taget ned** (`taget_ned`), og `fase()` giver »solgt«, når
   hver sendt plads er taget ned.
+- **Salgsprisen og pladsen noteres også for DBA og Reshopper** (Nikolaj 2. december:
+  »fremadrettet skal salgsprisen komme med, samt hvilken platform den blev solgt
+  på«). En sendt plads uden `listings`-række har under »Solgt eller taget ned?«
+  et prisfelt + **Solgt her for det** og **Taget ned uden salg**.
+  `solgtUdenAnnonce()` opretter en `listings`-række med pladsen, `status
+  'solgt'`, `sold_price`, `sold_at`, `listed_at` = `posted_to[plads]`, `auto
+  false` og intet `external_id`, noterer pladsen i `taget_ned` og sætter en
+  aktiv Vinted-annonce for varen på `pause`. Prisvagten, mailene, garderoben og
+  læringen læser kun Vinted-rækker (de fleste med `external_id`) og rører den
+  ikke; prisvagtens skærm viser kun Vinted. Ingen ny kolonne. En fejlnoteret
+  række kan ikke slettes fra appen (`authenticated` må ikke slette `listings`).
+- **Solgt ét sted gælder alle tre pladser** (2. december): er varen solgt på
+  DBA eller Reshopper og stadig aktiv på Vinted, står »Solgt på DBA — slet
+  annoncen her« på Vinted-rækken og opgaven **Slet den på Vinted**; Taget ned
+  dér er `afslutAnnonce()` (`status 'afsluttet'`). Nr. 60 (solgt på DBA 1.
+  december, før det fandtes) tæller bevidst ikke med.
 - **Varens side har én række pr. markedsplads**, med status, hjerter, dage
   og handlinger. Mærker til at pille af er væk; »Ikke sendt alligevel« retter
   en fejlmarkering. En vare, der er ude, kan ikke kasseres — den tages ned
@@ -254,9 +270,10 @@ Bestemt af dig 17. oktober: **en brugervenlig kontooversigt med omsætning og
 andet relevant**, fanen »Konto« (`tegnKonto` i `app.js`). Regnes i appen,
 hver gang skærmen åbnes; intet gemmes.
 
-- **Omsætningen er Vinteds salg**: `listings.sold_price`, ellers
-  udbudsprisen (og det siges). DBA og Reshopper har ingen `listings`-række,
-  så deres salg kendes ikke — skærmen siger det, og tæller »taget ned«.
+- **Omsætningen er alle pladsers salg** (fra 2. december; før kun Vinted):
+  `listings.sold_price`, ellers udbudsprisen (og det siges). Hvert salg viser
+  sin plads, og noten giver »Salg pr. plads«. Salg på DBA/Reshopper før 2.
+  december er kun noteret som »taget ned« og kendes ikke.
 - Opbygningen (19. oktober): **Omsætning i alt** som ét stort tal, under
   det én linje med antal salg, snit og »ca. N kr brugt på AI« (og i rav,
   hvis salg mangler salgspris); søjler for seks måneder (indeværende i

@@ -695,13 +695,24 @@
       var sendt = sendtTil(d), ned = d.taget_ned || {};
       var solgtL = annoncer(d).filter(function(x){ return x.status === 'solgt'; })[0];
 
-      // Solgt paa Vinted, men stadig ude paa DBA eller Reshopper: den kan
-      // saelges to gange. Det vigtigste paa skaermen.
+      // Solgt ét sted, men stadig ude et andet: den kan saelges to gange.
+      // Det vigtigste paa skaermen. En aktiv annonce (Vinted) tages ned med
+      // afslutAnnonce, en plads uden annonce med taget_ned.
       if(solgtL){
+        var hvor = 'Solgt på ' + esc(markedsNavn(solgtL.platform)) + ' — ellers kan den sælges to gange.';
         MARKEDER.forEach(function(m){
-          if(m.k === 'vinted' || !sendt[m.k] || ned[m.k]) return;
-          kort.push(opgaveKort('Tag den ned på ' + esc(m.navn),
-            'Solgt på Vinted — ellers kan den sælges to gange.',
+          if(m.k === solgtL.platform) return;
+          var aktivL = annoncer(d).filter(function(x){
+            return x.platform === m.k && (x.status === 'aktiv' || x.status === 'pause');
+          })[0];
+          if(aktivL){
+            kort.push(opgaveKort('Slet den på ' + esc(m.navn), hvor,
+              (aktivL.url ? '<button type="button" class="btn btn-secondary" data-op="samtale" data-url="' + esc(aktivL.url) + '">Åbn annoncen</button>' : '') +
+              '<button type="button" class="btn btn-primary" data-op="afslut" data-l="' + esc(aktivL.id) + '" data-id="' + esc(d.id) + '">Taget ned</button>', 'ned', d));
+            return;
+          }
+          if(annoncer(d).some(function(x){ return x.platform === m.k; }) || !sendt[m.k] || ned[m.k]) return;
+          kort.push(opgaveKort('Tag den ned på ' + esc(m.navn), hvor,
             '<button type="button" class="btn btn-secondary" data-op="aabn-' + m.k + '" data-id="' + esc(d.id) + '">Åbn ' + esc(m.navn) + '</button>' +
             '<button type="button" class="btn btn-primary" data-op="ned-' + m.k + '" data-id="' + esc(d.id) + '">Taget ned</button>', 'ned', d));
         });
@@ -1045,6 +1056,11 @@
       } else aabnUdad(MARKED_FORSIDE[k]);
       return;
     }
+    if(op === 'afslut' && d){
+      var al = annoncer(d).filter(function(x){ return x.id === b.getAttribute('data-l'); })[0];
+      if(al) afslutAnnonce(al, b);
+      return;
+    }
     if(op.indexOf('ned-') === 0 && d){ tagetNed(d, op.slice(4)); }
   }
 
@@ -1386,6 +1402,14 @@
         if(!isFinite(kr) || kr <= 0){ toast('Skriv prisen i hele kroner'); return; }
         b.disabled = true;
         markerSolgt(l, kr).then(function(){ b.disabled = false; });
+      });
+    });
+    Array.prototype.forEach.call($('d-body').querySelectorAll('[data-salg-ny]'), function(b){
+      b.addEventListener('click', function(){
+        var beloeb = prisTal(b.parentNode.querySelector('.salg-pris').value);
+        if(!isFinite(beloeb) || beloeb <= 0){ toast('Skriv prisen i hele kroner'); return; }
+        b.disabled = true;
+        solgtUdenAnnonce(d, b.getAttribute('data-salg-ny'), beloeb).then(function(){ b.disabled = false; });
       });
     });
   }
@@ -1828,7 +1852,9 @@
   function pladsRaekke(d, m, f){
     var sendt = sendtTil(d)[m.k], ned = (d.taget_ned || {})[m.k];
     var l = annoncer(d).filter(function(x){ return x.platform === m.k; })[0];
-    var solgtVinted = annoncer(d).some(function(x){ return x.platform === 'vinted' && x.status === 'solgt'; });
+    // Solgt et andet sted (Vinted, DBA eller Reshopper) = tag den ned her.
+    var solgtAndet = annoncer(d).filter(function(x){ return x.platform !== m.k && x.status === 'solgt'; })[0];
+    var solgtHvor = solgtAndet ? 'Solgt på ' + esc(markedsNavn(solgtAndet.platform)) : '';
     var status = '', krop = '';
 
     if(l){
@@ -1859,7 +1885,13 @@
         if(l.platform === 'vinted') krop += '<div class="plads-vagt">' + esc(boostNu && l.auto && l.status === 'aktiv' && !harForslag(l) && !(l.pending && l.pending.price)
           ? 'Prisvagt: holder pause, mens boostet kører' : pladsVagt(l)) + '</div>';
       }
-      krop += udgivetBlok(l, d);
+      // Annoncens egne ord kan kun laeses paa Vinted; et salg noteret paa
+      // DBA eller Reshopper (solgtUdenAnnonce) har ingen annonce at laese.
+      if(l.platform === 'vinted' || l.external_id) krop += udgivetBlok(l, d);
+      if((l.status === 'aktiv' || l.status === 'pause') && solgtAndet){
+        krop += '<div class="warn">' + solgtHvor + ' — slet annoncen her, så den ikke sælges to gange.</div>' +
+          '<button type="button" class="btn btn-primary" data-a="afslut-' + esc(l.id) + '">Taget ned</button>';
+      }
       if(l.status === 'aktiv' || l.status === 'pause'){
         krop += '<details class="vagt-mere"><summary>Solgt eller taget ned?</summary>' +
           '<div class="salg-form"><input type="number" inputmode="numeric" min="1" class="salg-pris" ' +
@@ -1873,16 +1905,23 @@
       krop += '<button type="button" class="btn btn-quiet" data-a="fortryd-ned-' + m.k + '">Fortryd</button>';
     } else if(sendt){
       status = m.k === 'vinted' ? 'Sendt ' + relTime(sendt) + ' · ikke bekræftet' : 'Sendt ' + relTime(sendt);
-      if(solgtVinted && m.k !== 'vinted'){
-        krop += '<div class="warn">Solgt på Vinted — tag den ned her, så den ikke sælges to gange.</div>' +
+      if(solgtAndet){
+        krop += '<div class="warn">' + solgtHvor + ' — tag den ned her, så den ikke sælges to gange.</div>' +
           '<button type="button" class="btn btn-primary" data-a="ned-' + m.k + '">Taget ned</button>';
       }
       if(m.k === 'vinted') krop += knytBlok();
-      // Uden en annonce kender appen ikke salget; det skal kunne siges her.
-      if(!solgtVinted){
-        krop += '<button type="button" class="btn btn-secondary" data-a="ned-' + m.k + '">Solgt eller taget ned</button>';
+      // Uden en annonce kender appen ikke salget; det skal kunne siges her -
+      // med salgsprisen, saa salget taeller med paa Konto (solgtUdenAnnonce).
+      if(!solgtAndet){
+        var np = nuPris(d);
+        krop += '<details class="vagt-mere"><summary>Solgt eller taget ned?</summary>' +
+          '<div class="salg-form"><input type="number" inputmode="numeric" min="1" class="salg-pris" ' +
+          'placeholder="' + esc(isFinite(np) ? String(np) : '') + '" aria-label="Salgspris i kroner">' +
+          '<button type="button" class="btn btn-primary" data-salg-ny="' + m.k + '">Solgt her for det</button></div>' +
+          '<button type="button" class="btn btn-quiet" data-a="ned-' + m.k + '">Taget ned uden salg</button>' +
+          '</details>';
       }
-      if(f !== 'klar' && !solgtVinted){
+      if(f !== 'klar' && !solgtAndet){
         krop += '<button type="button" class="btn btn-secondary" data-a="' + m.a + '">' +
           (m.k === 'vinted' ? 'Udfyld igen' : 'Fortsæt på ' + esc(m.navn)) + '</button>';
       }
@@ -1892,7 +1931,7 @@
       krop += '<button type="button" class="btn btn-quiet" data-a="fjern-' + m.k + '">Ikke sendt alligevel</button>';
     } else {
       status = 'Ikke lagt op';
-      if(f !== 'klar' && !solgtVinted){
+      if(f !== 'klar' && !solgtAndet){
         krop += '<button type="button" class="btn btn-secondary" data-a="' + m.a + '">Læg op på ' + esc(m.navn) + '</button>';
       }
     }
@@ -2034,6 +2073,58 @@
       if(currentId && !screenEl('detail').hidden) renderDetail();
       if(!screenEl('vagt').hidden) hentVagt();
     });
+  }
+
+  // Solgt paa en plads uden listings-raekke (DBA, Reshopper, en Vinted-annonce,
+  // der aldrig blev tilknyttet; bestemt af dig 2. december). Raekken oprettes
+  // som solgt med salgsprisen, saa salget og pladsen taeller med paa Konto.
+  // Prisvagten, mailene og laeringen laeser kun Vinted-raekker med
+  // external_id og roerer den ikke. Pladsen noteres ogsaa som taget ned.
+  function solgtUdenAnnonce(d, key, beloeb){
+    var nu = new Date().toISOString();
+    var udbudt = prisTal(d.price);
+    var sendt = sendtTil(d)[key];
+    return sb.from('listings').insert({
+      draft_id: d.id, platform: key, title: d.title || '',
+      search_query: d.search_query || d.title || '',
+      price: beloeb, start_price: udbudt > 0 ? udbudt : beloeb, sold_price: beloeb,
+      status: 'solgt', sold_at: nu, listed_at: sendt || nu, auto: false
+    }).select(ANNONCE_FELTER).single().then(function(res){
+      if(res.error){ toast('Kunne ikke gemme: ' + res.error.message); return; }
+      sb.from('price_events').insert({ listing_id: res.data.id, kind: 'solgt', price: beloeb,
+        from_price: udbudt > 0 ? udbudt : null,
+        note: 'solgt på ' + markedsNavn(key) + ', noteret i appen' }).then(function(){});
+      d.listings = annoncer(d).concat([res.data]);
+      var ned = Object.assign({}, d.taget_ned || {});
+      ned[key] = nu;
+      d.taget_ned = ned;
+      sb.from('drafts').update({ taget_ned: ned }).eq('id', d.id).then(function(){});
+      // En aktiv Vinted-annonce for den solgte vare: prisvagten holder pause,
+      // til du har slettet den og trykket Taget ned.
+      annoncer(d).forEach(function(x){
+        if(x.status !== 'aktiv') return;
+        x.status = 'pause';
+        sb.from('listings').update({ status: 'pause' }).eq('id', x.id).then(function(){});
+      });
+      toast('Solgt på ' + markedsNavn(key) + ' for ' + kr(beloeb));
+      renderQueue();
+      if(currentId && !screenEl('detail').hidden) renderDetail();
+    });
+  }
+
+  // Annoncen taget ned uden salg - fra varens side og fra opgaven.
+  function afslutAnnonce(l, btn){
+    if(btn) btn.disabled = true;
+    return sb.from('listings').update({ status: 'afsluttet', pending: null, pending_note: null })
+      .eq('id', l.id).then(function(res){
+        if(res.error){ if(btn) btn.disabled = false; toast('Kunne ikke gemme: ' + res.error.message); return; }
+        sb.from('price_events').insert({ listing_id: l.id, kind: 'afsluttet', price: l.price,
+          note: 'taget ned uden salg' }).then(function(){});
+        l.status = 'afsluttet';
+        toast('Noteret: taget ned på ' + markedsNavn(l.platform));
+        renderQueue();
+        if(currentId && !screenEl('detail').hidden) renderDetail();
+      });
   }
 
   // En annonce, der ikke er lagt op gennem appens udfyldning, findes ikke i
@@ -2352,17 +2443,7 @@
     }
     else if(a.indexOf('afslut-') === 0){
       var l = annoncer(d).filter(function(x){ return x.id === a.slice(7); })[0];
-      if(!l) return;
-      btn.disabled = true;
-      sb.from('listings').update({ status: 'afsluttet', pending: null, pending_note: null })
-        .eq('id', l.id).then(function(res){
-          if(res.error){ btn.disabled = false; toast('Kunne ikke gemme: ' + res.error.message); return; }
-          sb.from('price_events').insert({ listing_id: l.id, kind: 'afsluttet', price: l.price,
-            note: 'taget ned uden salg' }).then(function(){});
-          l.status = 'afsluttet';
-          toast('Flyttet til solgt — taget ned');
-          renderQueue(); renderDetail();
-        });
+      if(l) afslutAnnonce(l, btn);
     }
     else if(a === 'discard'){
       // Samme fortrydelse som et swipe. Udkastet markeres kun kasseret.
@@ -4462,7 +4543,7 @@
     $('vagt-footer').hidden = true;
 
     Promise.all([
-      sb.from('listings').select('*').order('next_check_at', { ascending:true }).limit(100),
+      sb.from('listings').select('*').eq('platform', 'vinted').order('next_check_at', { ascending:true }).limit(100),
       sb.from('puls').select('navn, sidst, detalje').in('navn', ['prisvagt'])
     ]).then(function(r){
         var res = r[0];
@@ -5093,13 +5174,19 @@
         var bud = l.sold_price != null && Number(l.start_price) > Number(l.sold_price) ? ' (udbudt ' + kr(l.start_price) + ')' : '';
         return (l.sold_price != null ? kr(l.sold_price) : 'salgspris mangler') + bud +
           (l.sold_at ? ' · ' + new Date(l.sold_at).toLocaleDateString('da-DK', { day:'numeric', month:'short' }) : '') +
-          (d != null ? ' · lå ' + dageTekst(d) : '') + (boostSalgAf(l) ? ' · boostet' : '');
+          (d != null ? ' · lå ' + dageTekst(d) : '') + ' · ' + esc(markedsNavn(l.platform)) + (boostSalgAf(l) ? ' · boostet' : '');
       })).join('') + '</div>';
     }
 
     // Én daempet linje om det, tallene ikke daekker.
-    var noter = ['Kun Vinted — DBA og Reshopper tæller ikke med' +
-      (tagetNed ? ' (' + tagetNed + ' taget ned dér)' : '') + '.'];
+    // DBA og Reshopper taeller med fra 2. december (solgtUdenAnnonce); foer
+    // det blev et salg dér kun noteret som »taget ned«.
+    var prPlads = MARKEDER.map(function(m){
+      var n = solgte.filter(function(l){ return l.platform === m.k; }).length;
+      return n ? m.navn + ' ' + n : '';
+    }).filter(Boolean);
+    var noter = [(prPlads.length ? 'Salg pr. plads: ' + prPlads.join(' · ') + '. ' : '') +
+      'DBA og Reshopper tæller med fra 2. december.'];
     if(udenPris) noter.push('Salg uden salgspris tæller med udbudsprisen.');
     noter.push('AI: ' + usd.toFixed(2).replace('.', ',') + ' $ à ca. ' + String(USD_KR).replace('.', ',') + ' kr.');
     h += '<p class="note konto-noter">' + esc(noter.join(' ')) + '</p>';

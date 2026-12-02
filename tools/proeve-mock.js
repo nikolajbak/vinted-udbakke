@@ -104,6 +104,15 @@
       var did = (m[2].match(/id=eq\.(\d+)/) || [])[1];
       data.annoncering = (data.annoncering || []).filter(function(r){ return String(r.id) !== did; });
     }
+    // En ny raekke i en anden tabel (fx listings fra »Solgt her for det«)
+    // huskes ogsaa, med et id, saa .single() faar den tilbage.
+    if(m && m[1] !== 'annoncering' && method === 'POST'){
+      var nr = JSON.parse(opt.body || '{}'); nr = Array.isArray(nr) ? nr[0] : nr;
+      if(nr.id == null) nr.id = m[1] === 'listings' ? 'proeve-' + Date.now() : Date.now();
+      (data[m[1]] = data[m[1]] || []).unshift(nr); body = [nr];
+      var ph = opt && opt.headers; var pacc = ph && (ph.get ? ph.get('Accept') : ph.Accept || ph.accept);
+      if(pacc && /pgrst\.object/.test(pacc)) body = nr;
+    }
     // En PATCH laegges ind i hukommelsen, saa en genhentning ser den (intet sendes).
     if(m && method === 'PATCH'){
       var ret = {}; try { ret = JSON.parse(opt.body || '{}'); } catch(e){}
