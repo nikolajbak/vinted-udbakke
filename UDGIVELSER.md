@@ -14,6 +14,22 @@ udgivelser med samme fingeraftryk indeholder det samme.
 
 Filen skrives af `tools/udgiv.sh`. Ret den ikke i haanden.
 
+## udgivelse-0171 — 2026-12-02 09:00
+
+Commit `be4d648` — Salgspris og plads for salg på DBA og Reshopper  
+App: `app.js?v=16cba818` · `style.css?v=57092ac2`  
+Udrullet: ingen funktioner (kun noteret)
+
+| funktion | live | indhold |
+|---|---|---|
+| analyze-draft | v111 | `997abfe2` |
+| dba-fill-script | v58 | `48788f46` |
+| push-send | v11 | `cce82c40` |
+| push-subscribe | v15 | `d858f120` |
+| reshopper-draft | v49 | `2087d804` |
+| vinted-fill-script | v155 | `a9808afd` |
+| vinted-mail | v43 | `f921f2c6` |
+
 ## udgivelse-0170 — 2026-11-18 21:08
 
 Commit `e6f16d5` — Bundle: flere varer solgt i én pakke  
