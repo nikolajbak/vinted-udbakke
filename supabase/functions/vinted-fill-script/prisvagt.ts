@@ -186,7 +186,11 @@ export async function beslutPris(
   const nyeAnnoncer = ny ? (m.comparables ?? []).filter((c) => erNyAnnonce(c.condition)) : [];
   const brugbare = !ny ? (m.comparables ?? []) : nyeAnnoncer.length >= 3 ? nyeAnnoncer : [];
   const felt = stats(brugbare.map((c) => Number(c.price)));
-  const gulv = ramme ? Math.max(bund(v), ramme.gulv) : bund(v);
+  // En ny vare med nypris: 40 % af nyprisen eller en hoejere floor_price (pris.md »En ny vare i prisvagten«).
+  // Den gamle bund paa 40 % af udbudsprisen gaelder ikke her - reglen erstattede den.
+  const gulv = ramme
+    ? Math.max(ramme.gulv, v.floor_price && v.floor_price > 0 ? Math.round(v.floor_price) : 0)
+    : bund(v);
   const nu = Math.round(m.price && m.price > 0 ? m.price : v.price);
   const paaMarkedet = dage(v.listed_at);
   const sidenAendring = v.last_change_at ? dage(v.last_change_at) : paaMarkedet;
@@ -253,10 +257,12 @@ export async function beslutPris(
   }
   // Staar en ny vare allerede under gulvet, skal den hverken laengere ned eller
   // ud af vagten. Prisvagten saetter ikke op: det er din beslutning.
-  const underRammen = !!ramme && nu < ramme.gulv;
+  const underRammen = !!ramme && nu < gulv;
   if (underRammen) {
     handling = "behold";
-    spaerret = `prisen ligger under ${ramme!.gulv},00 kr, gulvet for en ny vare med nypris ${ramme!.nypris},00 kr`;
+    spaerret = gulv > ramme!.gulv
+      ? `prisen ligger under ${gulv},00 kr, din mindstepris`
+      : `prisen ligger under ${gulv},00 kr, gulvet for en ny vare med nypris ${ramme!.nypris},00 kr`;
   }
 
   // ---- Spaerrerne. Rekkefoelgen er ikke tilfaeldig: afrundingen skal ske

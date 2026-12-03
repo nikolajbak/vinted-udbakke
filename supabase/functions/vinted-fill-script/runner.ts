@@ -2082,9 +2082,13 @@ async function modbudFraApp(){
  var bud=bm[1],kr=Number(km[1]),noegle='udbakke_modbud_'+bud;
  // En genindlaesning af fanen maa ikke sende det to gange.
  try{if(sessionStorage.getItem(noegle))return;sessionStorage.setItem(noegle,'1')}catch(e){}
+ // Meldingen maa ikke stoppe forloebet, men en fejl skal staa i spor: ellers er
+ // modbuddet givet paa Vinted, mens opgaven staar aaben i appen uden forklaring.
  var meld=function(m){
   return timedFetch(API,{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify(Object.assign({mode:'modbud',bud:bud,kr:kr},m))},15000).catch(function(){});
+   body:JSON.stringify(Object.assign({mode:'modbud',bud:bud,kr:kr},m))},15000)
+   .then(function(r){if(!r.ok)throw new Error('http '+r.status)})
+   .catch(function(x){spor('modbud: serveren fik ikke bud '+bud+' noteret ('+x.message+') — opgaven står stadig i appen')});
  };
  try{
   var s=await timedFetch('/api/v2/conversations/'+sm[1],{headers:{'Accept':'application/json'},credentials:'include'},15000);
@@ -2102,6 +2106,8 @@ async function modbudFraApp(){
    return;
   }
   var pris=Number(e.price&&e.price.amount)||0;
+  // Uden buddets beloeb kan intet tjekkes, og et afvist bud kan ikke tages tilbage.
+  if(!(pris>0))throw new Error('buddets beløb kunne ikke læses');
   if(!(kr>pris))throw new Error('modbuddet skal være over buddet ('+pris+' kr.)');
   var o=await timedFetch('/api/v2/transactions/'+t.id+'/offers/seller_options',{headers:{'Accept':'application/json'},credentials:'include'},15000);
   var oj=o.ok?((await o.json()).seller_offer_options||{}):{};

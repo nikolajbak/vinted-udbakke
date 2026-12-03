@@ -21,7 +21,7 @@ henvises til som »CLAUDE.md »X««, i `.claude/rules/` — se tabellen nederst
 ## Ikke afprøvet — start her
 
 0. **Nye varer i prisvagten — 5. november.** Regler i pris.md »En ny vare i prisvagten«. **Afprøvet:** `beslutPris` med
-   `node --test`. **Ikke afprøvet:** en rigtig runde. Efter næste »Tjek priserne nu«: se `price_events` for de nye
+   `node --test` (3. december: gulvet med `floor_price` rettet). **Ikke afprøvet:** en rigtig runde. Efter næste »Tjek priserne nu«: se `price_events` for de nye
    varer, at `median` kun bygger på nye annoncer, og at ingen forslag ligger under gulvet.
 
 0. **Kvitteringen og den lukkede nøgle — 5. november.** Regler i vinted.md »Kvitteringen efter Gem«. **Afprøvet:**
@@ -34,7 +34,8 @@ henvises til som »CLAUDE.md »X««, i `.claude/rules/` — se tabellen nederst
    appen«). **Afprøvet:** CSRF-headeren mod Vinted (403 uden, 200 med, på et
    kald uden virkning); runnerens forløb mod et rigtigt ventende bud med
    afvisning og tilbud udskiftet med attrapper (ok, for lavt, allerede
-   besvaret, Vinted afviser tilbuddet); appen i prøve-appen 375 px.
+   besvaret, Vinted afviser tilbuddet); appen i prøve-appen 375 px; 3. december runnerens
+   `modbudFraApp` med `node --test tools/test-modbud.mjs` (ulæseligt beløb, fejlet melding rettet).
    **Ikke afprøvet:** de to rigtige skrivekald og telefonen — næste modbud:
    se `spor` »modbud: …« og at samtalen viser Afvist + dit tilbud.
 

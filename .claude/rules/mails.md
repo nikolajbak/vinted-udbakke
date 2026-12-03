@@ -343,6 +343,10 @@ det sættes på Vinted.**
   før `meldPostet`, prisvagten og synkerne): prisvagtens `selvTil` kunne
   ellers skifte side mellem afvisning og modbud (fundet af review 3.
   november), og så var buddet afvist uden modbud.
+- **Kan buddets beløb ikke læses, afvises buddet ikke** — ellers var ethvert
+  modbud »over buddet«. **Fejler meldingen til serveren**, står det i `spor`
+  »modbud: serveren fik ikke bud … noteret (…)«; opgaven står da stadig i appen
+  (rettet 3. december, `node --test tools/test-modbud.mjs`).
 - **Ikke afprøvet på telefonen** — afvisning og modbud er kun kørt med
   attrapper i browserruden (et rigtigt kald ville svare køberen). Se `spor`
   »modbud: …«.
