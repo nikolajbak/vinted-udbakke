@@ -78,3 +78,20 @@ test("brugt vare: som før, hele feltet og bunden på 40 % af udbudsprisen", asy
   assert.equal(b.sammenlignelige, 20);
   assert.equal(b.nyPris, 350);
 });
+
+// pris.md »En ny vare i prisvagten«: gulvet er 40 % af nyprisen ELLER en højere floor_price, og står varen under
+// gulvet, holdes den og stoppes ikke. Fundet 3. december: kun nyprisens gulv talte som »under gulvet«, så en vare
+// mellem nyprisens gulv og en højere floor_price blev stoppet (auto=false).
+test("ny vare under en højere floor_price: holdes, ikke stoppet", async () => {
+  const { b } = await koer(vagt({ ny: true, ramme: RAMME, price: 350, floor_price: 400 }), nye, { handling: "behold", nyPris: 350 });
+  assert.equal(b.handling, "behold", JSON.stringify(b));
+  assert.equal(b.nyPris, 350);
+  assert.ok(b.naesteTjekDage >= 14);
+});
+
+// Den gamle bund (40 % af udbudsprisen) gælder ikke en ny vare med nypris: reglen erstattede den.
+test("ny vare med nypris: gulvet er nyprisens, ikke 40 % af en høj udbudspris", async () => {
+  const { b, prompt } = await koer(vagt({ ny: true, ramme: RAMME, price: 400, start_price: 1000 }), nye, { handling: "behold", nyPris: 400 });
+  assert.match(prompt, /IKKE må underskrides: 320 kr/);
+  assert.equal(b.handling, "behold", JSON.stringify(b));
+});
