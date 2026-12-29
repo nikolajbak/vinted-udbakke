@@ -138,3 +138,28 @@ test("bundle: beløbet delt efter prisen, i hele kroner", () => {
   assert.deepEqual(delBundle(50, [0, 0]), [25, 25]);
   assert.equal(delBundle(99, [10, 20, 30]).reduce((a, b) => a + b, 0), 99);
 });
+
+// Mail 220 (29. december): emnet kom paa engelsk, teksten stadig paa dansk.
+const ENG_EMNE = "Nike zip hoodie str. M sort shipping label – use by d. 04.01.2027 kl. 10.00";
+const ENG = "E-mails fra Vinted\r\n Hej nikolajnbak,\n Din fragtmærkat er vedhæftet denne meddelelse.\n fragtoplysninger \n" +
+  " Artikelnavn: \r\n Nike zip hoodie str. M sort\n Pakkestørrelse: \r\n Under 1000.0 g \r\n Sporingskode: \r\n YMCUWUIK \r\n" +
+  " Deadline for forsendelse: \r\n d. 04.01.2027 kl. 10.00 \r\n Transaktions-id: \r\n 25612186933 \r\n Team Vinted";
+
+test("maerkat-mailen med engelsk emne (mail 220)", () => {
+  assert.ok(erForsendelse(ENG_EMNE, ENG));
+  const f = laesForsendelse(ENG_EMNE, ENG);
+  assert.equal(f.status, "klar");
+  assert.equal(f.sporingskode, "YMCUWUIK");
+  assert.equal(f.transaktion, "25612186933");
+  assert.equal(f.pakke, "Under 1000 g");
+  assert.equal(f.frist, "2027-01-04T09:00:00.000Z");
+  assert.equal(laesForsendelse("Fwd: " + ENG_EMNE, ENG.replace(/^/gm, "> ")).status, "klar");
+});
+
+test("teksten afgør, når emnet er på et ukendt sprog — men ikke for salgsmailen", () => {
+  assert.equal(laesForsendelse("Nike zip hoodie Versandetikett", ENG).status, "klar");
+  assert.equal(laesForsendelse("Sofie Schnoor strik Versandcode", DAO).fragtkode, "120002328");
+  const salg = "laurakha har købt\n Gå til meddelelsestråden mellem dig og køberen for at generere dit fragtmærkat.";
+  assert.ok(!erForsendelse("Du har solgt en artikel på Vinted", salg));
+  assert.equal(laesForsendelse("Du har solgt en artikel på Vinted", salg), null);
+});

@@ -165,9 +165,9 @@ function slags(emne: string, tekst: string): string {
   // Fakturaen for et boost (maalt paa mail 44, 19. oktober). Foerst: den er
   // dit eget koeb, og teksten naevner hverken salg eller bud.
   if (/boost af din artikel/.test(s)) return "boost";
-  // Forsendelsen (maalt 9.-19. oktober, _shared/forsendelse.ts): kun paa
-  // emnet - salgsmailen naevner ogsaa fragtmaerkatet.
-  if (erForsendelse(emne)) return "forsendelse";
+  // Forsendelsen (maalt 9.-19. oktober og 29. december, _shared/
+  // forsendelse.ts): emnet eller maerkat-mailens faste saetning.
+  if (erForsendelse(emne, tekst)) return "forsendelse";
   // Dit eget koeb er ikke et salg.
   if (/du har købt|dit køb|your purchase|you bought/.test(s)) return "andet";
   // "Din <titel> er lige blevet markeret som favorit"
