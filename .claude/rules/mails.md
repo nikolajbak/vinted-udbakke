@@ -29,6 +29,10 @@ sender ingen mails.
   afslutter. Status går kun frem (`RANG`). Mønstrene står i
   `_shared/forsendelse.ts` og vinder over modellen (emnet afgør — salgsmailen
   nævner også fragtmærkatet).
+- **Mærkat-mailens emne kan komme på engelsk** (målt 29. december, mail 220: »<titel> shipping label – use by d. …«,
+  teksten stadig dansk). Mailen blev ikke læst, og PDF'en gik tabt, for filer gemmes kun fra en læst mærkat-mail. Den
+  kendes derfor også på sin faste sætning (»Din fragtmærkat er vedhæftet« / »Din fragtkode er angivet«,
+  `MAERKAT_TEKST`), som salgsmailen ikke har. Nævner mailen ikke transportøren, står feltet tomt.
 - **Mærkatet** (vedhæftet mailen) gemmes i den **private** mappe
   `maerkater` (`<listing>/<mail>.pdf`) — det kan bære købers navn og
   adresse, så aldrig i `photos`. Appen henter tidsbegrænsede links

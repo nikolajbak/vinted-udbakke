@@ -8,6 +8,8 @@
 //   »<titel> Fragtkode: BRUGES INDEN D. d. 16.10.2026 kl. 10.00« (DAO)
 //   »Ordreopdatering til <titel>« - paa vej, afhentes, modtaget, send nu
 //   »Denne ordre er fuldført«
+//   »<titel> shipping label – use by d. 04.01.2027 kl. 10.00« (mail 220, 29.
+//   december: emnet paa engelsk, teksten stadig paa dansk)
 
 export type Status = "mangler" | "klar" | "paa_vej" | "afhentes" | "modtaget" | "fuldfoert";
 
@@ -39,13 +41,18 @@ export const RANG: Record<Status, number> = {
   mangler: 0, klar: 1, paa_vej: 2, afhentes: 3, modtaget: 4, fuldfoert: 5,
 };
 
-// Er mailen om forsendelsen? Kun paa emnet: salgsmailen naevner ogsaa
-// »fragtmærkat« i teksten. En mail, du selv sender videre (»Fwd:«/»VS:«),
+// Er mailen om forsendelsen? Paa emnet: salgsmailen naevner ogsaa
+// »fragtmærkat« i teksten. Vinteds emner skifter sprog (mail 220), saa
+// maerkat-mailen kendes ogsaa paa sin faste danske saetning, som
+// salgsmailen ikke har. En mail, du selv sender videre (»Fwd:«/»VS:«),
 // taeller med - saadan kommer et maerkat ind, der ikke kom med foerste gang.
 const VIDERE = /^\s*(?:(?:fwd?|vs|videresendt|wg)\s*:\s*)*/i;
-export function erForsendelse(emne: string): boolean {
+const MAERKAT_EMNE = /fragtmærkat|fragtkode:|shipping label\s*[–-]/i;
+const MAERKAT_TEKST = /din fragtmærkat er vedhæftet|din fragtkode er angivet/i;
+const erMaerkat = (emne: string, tekst: string) => MAERKAT_EMNE.test(emne) || MAERKAT_TEKST.test(tekst);
+export function erForsendelse(emne: string, tekst = ""): boolean {
   const e = emne.replace(VIDERE, "");
-  return /^ordreopdatering til |fragtmærkat|fragtkode:|denne ordre er fuldført/i.test(e);
+  return /^ordreopdatering til |denne ordre er fuldført/i.test(e) || erMaerkat(e, tekst);
 }
 
 // Dansk tid → ISO. Sommertid fra sidste soendag i marts kl. 2 til sidste
@@ -82,11 +89,11 @@ function levering(s: string): string {
 
 // Hvad mailen siger om forsendelsen. null, hvis den ikke handler om den.
 export function laesForsendelse(emne: string, raa: string): Laest | null {
-  if (!erForsendelse(emne)) return null;
+  if (!erForsendelse(emne, raa)) return null;
   emne = emne.replace(VIDERE, "");
   // Videresendt med citat: »> Sporingskode:« - tegnet maa ikke blive vaerdien.
   const tekst = raa.replace(/\r/g, "").replace(/^[ \t]*(?:>[ \t]?)+/gm, "");
-  if (/fragtmærkat|fragtkode:/i.test(emne)) {
+  if (erMaerkat(emne, tekst)) {
     const ud: Laest = { status: "klar", tekst: "Fragtmærkat klar" };
     const spor = efter(tekst, "Sporingskode");
     if (spor) ud.sporingskode = spor;

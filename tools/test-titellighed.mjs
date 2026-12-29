@@ -27,6 +27,7 @@ test("emnet uden fwd og fragtmærkatets frist", () => {
   assert.equal(emneTitel("Fwd: Teeshoppen Edmund lang parka vinterjakke str. L, sort. Ny og fragtmærkat – skal anvendes inden d. 26.10.2026"),
     "Teeshoppen Edmund lang parka vinterjakke str. L, sort. Ny og");
   assert.equal(emneTitel("Sofie Schnoor strik Fragtkode: BRUGES INDEN D. d. 16.10.2026"), "Sofie Schnoor strik");
+  assert.equal(emneTitel("Nike zip hoodie str. M sort shipping label – use by d. 04.01.2027 kl. 10.00"), "Nike zip hoodie str. M sort");
 });
 
 test("kun entydigt: to næsten ens varer giver intet", () => {

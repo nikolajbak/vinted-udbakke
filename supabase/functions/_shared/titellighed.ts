@@ -28,7 +28,7 @@ export function emneTitel(emne: string): string {
   return String(emne ?? "")
     .replace(/^\s*(?:(?:fwd?|vs|videresendt|wg)\s*:\s*)*/i, "")
     .replace(/^ordreopdatering til\s+/i, "")
-    .replace(/\s+(?:fragtmærkat\s*[–-]|fragtkode:).*$/i, "")
+    .replace(/\s+(?:(?:fragtmærkat|shipping label)\s*[–-]|fragtkode:).*$/i, "")
     .trim();
 }
 
